@@ -8,6 +8,7 @@ import { apply as bing_web } from './providers/bing_web'
 import { apply as duckduckgo_lite } from './providers/duckduckgo_lite'
 import { apply as google_web } from './providers/google_web'
 import { apply as keenable } from './providers/keenable'
+import { apply as parallel } from './providers/parallel'
 import { apply as searxng } from './providers/searxng'
 import { apply as serper } from './providers/serper'
 import { apply as tavily } from './providers/tavily'
@@ -27,6 +28,7 @@ export async function providerPlugin(
             duckduckgo_lite,
             google_web,
             keenable,
+            parallel,
             searxng,
             serper,
             tavily,

@@ -76,6 +76,7 @@ Install the plugin directly in Koishi without editing any configuration files. F
 - DuckDuckGO (Lite)
 - Tavily (API)
 - Keenable (API)
+- Parallel (MCP, no API key required)
 
 ## 🎭 Presets
 
