@@ -1,7 +1,6 @@
 import {
-    AIMessage,
-    AIMessageChunk,
     BaseMessage,
+    isAIMessage,
     isBaseMessage
 } from '@langchain/core/messages'
 import { ChatGeneration } from '@langchain/core/outputs'
@@ -162,21 +161,13 @@ export class OpenAIToolsAgentOutputParser extends BaseOutputParser<
             log: content ?? ''
         }
 
-        if (
-            (message instanceof AIMessageChunk ||
-                message instanceof AIMessage) &&
-            message.invalid_tool_calls?.length > 0
-        ) {
+        if (isAIMessage(message) && message.invalid_tool_calls?.length > 0) {
             throw new OutputParserException(
                 `Invalid or incomplete tool call arguments: ${JSON.stringify(message.invalid_tool_calls)}`
             )
         }
 
-        if (
-            (message instanceof AIMessageChunk ||
-                message instanceof AIMessage) &&
-            message.tool_calls?.length > 0
-        ) {
+        if (isAIMessage(message) && message.tool_calls?.length > 0) {
             const toolCalls = message.tool_calls
             try {
                 return toolCalls.map((toolCall, i) => {
