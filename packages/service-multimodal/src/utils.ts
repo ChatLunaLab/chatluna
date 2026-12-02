@@ -163,32 +163,44 @@ export async function parseGifToFrames(
     if (total === 0) throw new Error('No frames found in GIF')
 
     const indices = pickGifFrameIndices(total, config)
+    if (indices.length === 0) return []
+
     const { width, height } = reader
     const canvas = new Uint8ClampedArray(width * height * 4)
-    let lastDecoded = -1
+    const wanted = new Set(indices)
     const frames: string[] = []
 
-    for (const idx of indices) {
-        const needsFullDecode =
-            idx < lastDecoded ||
-            (lastDecoded >= 0 && hasComplexDisposal(reader, lastDecoded, idx))
-        if (needsFullDecode) {
-            canvas.fill(0)
-            for (let i = 0; i <= idx; i++)
-                reader.decodeAndBlitFrameRGBA(i, canvas)
-        } else {
-            for (let i = lastDecoded + 1; i <= idx; i++) {
-                reader.decodeAndBlitFrameRGBA(i, canvas)
-            }
-        }
-        lastDecoded = idx
+    for (let i = 0; i <= indices[indices.length - 1]; i++) {
+        const info = reader.frameInfo(i)
+        const previous =
+            info.disposal === 3 ? new Uint8ClampedArray(canvas) : null
 
-        const png = await new Jimp({
-            data: Buffer.from(new Uint8ClampedArray(canvas)),
-            width,
-            height
-        }).getBuffer('image/png')
-        frames.push(`data:image/png;base64,${png.toString('base64')}`)
+        reader.decodeAndBlitFrameRGBA(i, canvas)
+
+        if (wanted.has(i)) {
+            const png = await new Jimp({
+                data: Buffer.from(new Uint8ClampedArray(canvas)),
+                width,
+                height
+            }).getBuffer('image/png')
+            frames.push(`data:image/png;base64,${png.toString('base64')}`)
+        }
+
+        // omggif only blits the opaque pixels of a frame, so disposal has to be
+        // applied by us once the frame has been captured.
+        if (info.disposal === 2) {
+            for (let y = info.y; y < info.y + info.height; y++) {
+                for (let x = info.x; x < info.x + info.width; x++) {
+                    const offset = (y * width + x) * 4
+                    canvas[offset] = 0
+                    canvas[offset + 1] = 0
+                    canvas[offset + 2] = 0
+                    canvas[offset + 3] = 0
+                }
+            }
+        } else if (info.disposal === 3 && previous) {
+            canvas.set(previous)
+        }
     }
     return frames
 }
@@ -207,18 +219,6 @@ function pickGifFrameIndices(
     if (count === 1) return [0]
     const step = (total - 1) / (count - 1)
     return Array.from({ length: count }, (_, i) => Math.floor(i * step))
-}
-
-function hasComplexDisposal(
-    reader: GifReader,
-    start: number,
-    end: number
-): boolean {
-    for (let i = start; i < end; i++) {
-        const d = reader.frameInfo(i).disposal
-        if (d === 2 || d === 3) return true
-    }
-    return false
 }
 
 // ---------------------------------------------------------------------------
