@@ -529,6 +529,11 @@ const computerOptions = computed(() => {
                 status?.['open-terminal']?.state === 'unsupported'
                     ? 'open-terminal · 未启用'
                     : 'open-terminal'
+        },
+        {
+            value: 'boxd',
+            label:
+                status?.boxd?.state === 'unsupported' ? 'boxd · 未启用' : 'boxd'
         }
     ]
 })

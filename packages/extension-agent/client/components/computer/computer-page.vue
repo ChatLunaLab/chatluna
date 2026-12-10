@@ -76,6 +76,10 @@
                                 value="open-terminal"
                             />
                             <el-option
+                                label="boxd（云端虚拟机）"
+                                value="boxd"
+                            />
+                            <el-option
                                 label="Local（本机环境）"
                                 value="local"
                             />
@@ -239,6 +243,15 @@ const props = withDefaults(
                 apiKey: '',
                 deploymentMode: 'unknown',
                 userIsolation: false
+            },
+            boxd: {
+                enabled: false,
+                apiKey: '',
+                org: '',
+                region: '',
+                snapshot: '',
+                namePrefix: 'chatluna',
+                keepAlive: false
             }
         }),
         status: () => ({
@@ -289,6 +302,20 @@ const props = withDefaults(
                         'terminal_pty'
                     ],
                     sessionCount: 0
+                },
+                boxd: {
+                    type: 'boxd',
+                    state: 'unsupported',
+                    capabilities: [
+                        'file_read',
+                        'file_write',
+                        'file_edit',
+                        'grep',
+                        'glob',
+                        'bash',
+                        'terminal_pty'
+                    ],
+                    sessionCount: 0
                 }
             },
             activeSessions: 0
@@ -307,7 +334,8 @@ const reloading = ref(false)
 const testing = ref<Record<ComputerBackendType, boolean>>({
     local: false,
     e2b: false,
-    'open-terminal': false
+    'open-terminal': false,
+    boxd: false
 })
 const localDirty = ref(false)
 
@@ -453,6 +481,7 @@ function openJob(job: ComputerBackgroundJobInfo) {
 function label(type: ComputerBackendType) {
     if (type === 'local') return 'Local'
     if (type === 'e2b') return 'E2B'
+    if (type === 'boxd') return 'boxd'
     return 'open-terminal'
 }
 

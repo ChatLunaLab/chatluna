@@ -64,6 +64,7 @@ const backends = computed(() => [
         label: 'open-terminal',
         status: props.status.backends['open-terminal']
     },
+    { key: 'boxd', label: 'boxd', status: props.status.backends.boxd },
     {
         key: 'local',
         label: 'Local',
