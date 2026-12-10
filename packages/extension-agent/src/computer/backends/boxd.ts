@@ -89,7 +89,7 @@ export class BoxdComputerSession implements ComputerSessionApi {
                 region: this.cfg.region || undefined
             })
 
-            let machine: { id: string; created: boolean } | undefined
+            let machine: Awaited<ReturnType<typeof this.acquire>> | undefined
 
             try {
                 machine = await this.acquire(client)
@@ -105,10 +105,8 @@ export class BoxdComputerSession implements ComputerSessionApi {
                 this._client = undefined
                 this._machineId = undefined
                 this._connected = false
-                if (machine?.created) {
-                    await client.machines
-                        .delete(machine.id)
-                        .catch(() => undefined)
+                if (machine) {
+                    await this.release(client, machine)
                 }
                 await client.close().catch(() => undefined)
                 throw err
@@ -149,13 +147,18 @@ export class BoxdComputerSession implements ComputerSessionApi {
             : undefined
 
         if (found) {
-            if (found.status === 'hibernated') {
+            const status = found.status
+            if (status === 'hibernated') {
                 await client.machines.wake(found.id)
             }
-            if (found.status === 'stopped') {
+            if (status === 'stopped') {
                 await client.machines.start(found.id)
             }
-            return { id: found.id, created: false }
+            return {
+                id: found.id,
+                created: false,
+                woken: status === 'hibernated' || status === 'stopped'
+            }
         }
 
         // Without keep-alive the machine is deleted when the session closes;
@@ -176,7 +179,22 @@ export class BoxdComputerSession implements ComputerSessionApi {
                   fromSnapshot: this.cfg.snapshot
               })
             : await client.machines.create(params)
-        return { id: created.id, created: true }
+        return { id: created.id, created: true, woken: false }
+    }
+
+    /**
+     * Undoes acquire() after a failed connect: deletes a machine it created,
+     * hibernates a keep-alive machine it woke, leaves a running one alone.
+     */
+    private async release(
+        client: Boxd,
+        machine: { id: string; created: boolean; woken: boolean }
+    ) {
+        if (machine.created) {
+            await client.machines.delete(machine.id).catch(() => undefined)
+        } else if (machine.woken) {
+            await client.machines.hibernate(machine.id).catch(() => undefined)
+        }
     }
 
     /** Reads HOME and picks the session root. Throws when a check fails. */
@@ -374,11 +392,13 @@ export class BoxdComputerSession implements ComputerSessionApi {
                     timeout: 15000
                 }).catch(() => undefined)
             )
+            // find errors stay in the result, so a partial search shows.
             return [result.stdout, result.stderr]
                 .filter(Boolean)
                 .join('\n')
                 .split('\n')
                 .filter(Boolean)
+                .concat(found.errors)
         } catch (err) {
             logger.error(err)
             throw new Error(`Failed to grep: ${getErrorMessage(err)}`)
