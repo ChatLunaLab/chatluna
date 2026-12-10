@@ -4,6 +4,7 @@ import { createHash, randomUUID } from 'crypto'
 import { Buffer } from 'node:buffer'
 import { Readable } from 'node:stream'
 import type { Boxd } from '@boxd-sh/sdk'
+import micromatch from 'micromatch'
 import mimeTypes from 'mime-types'
 import { Context } from 'koishi'
 import { logger } from '../..'
@@ -87,92 +88,27 @@ export class BoxdComputerSession implements ComputerSessionApi {
                 apiKey: this.cfg.apiKey,
                 region: this.cfg.region || undefined
             })
-            const org = this.cfg.org || undefined
-            // A keep-alive session finds its hibernated machine again by this
-            // label. The install directory and name prefix keep two bots that
-            // share an organization apart.
-            const labels: Record<string, string> = { chatluna: 'computer' }
-            if (this.cfg.keepAlive && this.options.key) {
-                labels['chatluna-session'] = createHash('sha1')
-                    .update(
-                        `${this.ctx.baseDir}:${this.cfg.namePrefix}:${this.options.key}`
-                    )
-                    .digest('hex')
-                    .slice(0, 32)
-            }
 
-            let id: string | undefined
-            let created = false
+            let machine: { id: string; created: boolean } | undefined
 
             try {
-                const found = labels['chatluna-session']
-                    ? (await client.machines.list({ org, labels })).find(
-                          (item) =>
-                              item.status !== 'destroyed' &&
-                              item.status !== 'failed'
-                      )
-                    : undefined
-
-                if (found) {
-                    id = found.id
-                    if (found.status === 'hibernated') {
-                        await client.machines.wake(id)
-                    }
-                    if (found.status === 'stopped') {
-                        await client.machines.start(id)
-                    }
-                } else {
-                    // Without keep-alive the machine is deleted when the
-                    // session closes; the one-day limit removes it if the bot
-                    // stops before that.
-                    const params = {
-                        name: `${this.cfg.namePrefix}-${randomUUID().slice(0, 8)}`,
-                        org,
-                        labels,
-                        isolated: true,
-                        config: {
-                            autoSuspendTimeout: 0,
-                            autoDestroyTimeout: this.cfg.keepAlive ? 0 : 86400
-                        }
-                    }
-                    id = (
-                        this.cfg.snapshot
-                            ? await client.machines.create({
-                                  ...params,
-                                  fromSnapshot: this.cfg.snapshot
-                              })
-                            : await client.machines.create(params)
-                    ).id
-                    created = true
-                }
-
-                await client.machines.waitUntilReady(id, { timeout: 180000 })
+                machine = await this.acquire(client)
+                await client.machines.waitUntilReady(machine.id, {
+                    timeout: 180000
+                })
 
                 this._client = client
-                this._machineId = id
-                this._home = (
-                    await this.run('printf %s "$HOME"', { timeout: 15000 })
-                ).stdout.trim()
-
-                if (this.options.cwd) {
-                    const cwd = this.toPath(this.options.cwd)
-                    const stat = await this.run(
-                        `if [ -d ${quoteShell(cwd)} ]; then printf __dir__; fi`,
-                        { timeout: 15000 }
-                    )
-                    this._root =
-                        stat.stdout.trim() === '__dir__' ? cwd : this._home
-                } else {
-                    this._root = this._home
-                }
-                this._cwd = this._root
+                this._machineId = machine.id
+                await this.resolveRoot()
                 this._connected = true
             } catch (err) {
                 this._client = undefined
                 this._machineId = undefined
                 this._connected = false
-                if (created && id) {
-                    await client.machines.delete(id).catch(() => undefined)
+                if (machine?.created) {
+                    await client.machines
+                        .delete(machine.id)
+                        .catch(() => undefined)
                 }
                 await client.close().catch(() => undefined)
                 throw err
@@ -187,6 +123,93 @@ export class BoxdComputerSession implements ComputerSessionApi {
                 this._connecting = undefined
             }
         }
+    }
+
+    /** Finds the keep-alive machine of this session, or creates one. */
+    private async acquire(client: Boxd) {
+        const org = this.cfg.org || undefined
+        // A keep-alive session finds its hibernated machine again by this
+        // label. The install directory and name prefix keep two bots that
+        // share an organization apart.
+        const labels: Record<string, string> = { chatluna: 'computer' }
+        if (this.cfg.keepAlive && this.options.key) {
+            labels['chatluna-session'] = createHash('sha1')
+                .update(
+                    `${this.ctx.baseDir}:${this.cfg.namePrefix}:${this.options.key}`
+                )
+                .digest('hex')
+                .slice(0, 32)
+        }
+
+        const found = labels['chatluna-session']
+            ? (await client.machines.list({ org, labels })).find(
+                  (item) =>
+                      item.status !== 'destroyed' && item.status !== 'failed'
+              )
+            : undefined
+
+        if (found) {
+            if (found.status === 'hibernated') {
+                await client.machines.wake(found.id)
+            }
+            if (found.status === 'stopped') {
+                await client.machines.start(found.id)
+            }
+            return { id: found.id, created: false }
+        }
+
+        // Without keep-alive the machine is deleted when the session closes;
+        // the one-day limit removes it if the bot stops before that.
+        const params = {
+            name: `${this.cfg.namePrefix}-${randomUUID().slice(0, 8)}`,
+            org,
+            labels,
+            isolated: true,
+            config: {
+                autoSuspendTimeout: 0,
+                autoDestroyTimeout: this.cfg.keepAlive ? 0 : 86400
+            }
+        }
+        const created = this.cfg.snapshot
+            ? await client.machines.create({
+                  ...params,
+                  fromSnapshot: this.cfg.snapshot
+              })
+            : await client.machines.create(params)
+        return { id: created.id, created: true }
+    }
+
+    /** Reads HOME and picks the session root. Throws when a check fails. */
+    private async resolveRoot() {
+        this._home = await this.probe('printf %s "$HOME"')
+        if (!this._home.startsWith('/')) {
+            throw new Error('Could not read HOME on the boxd machine.')
+        }
+
+        this._root = this._home
+        if (this.options.cwd) {
+            const cwd = this.toPath(this.options.cwd)
+            const stat = await this.probe(
+                `if [ -d ${quoteShell(cwd)} ]; then printf __dir__; fi`
+            )
+            if (stat === '__dir__') {
+                this._root = cwd
+            }
+        }
+        this._cwd = this._root
+    }
+
+    private async probe(command: string) {
+        const result = await this.run(command, { timeout: 15000 })
+        if (result.timedOut) {
+            throw new Error(`boxd machine check timed out: ${command}`)
+        }
+        if (result.exitCode !== 0) {
+            throw new Error(
+                `boxd machine check failed with exit code ${result.exitCode}: ${command}`
+            )
+        }
+        return result.stdout.trim()
     }
 
     async disconnect() {
@@ -323,10 +346,34 @@ export class BoxdComputerSession implements ComputerSessionApi {
     async grep(pattern: string, searchPath?: string, include?: string) {
         try {
             const dir = searchPath ? this.toPath(searchPath) : this._root
-            const cmd = include
-                ? `find ${quoteShell(dir)} -type f | grep -E ${quoteShell(include)} | xargs -r grep -nE ${quoteShell(pattern)}`
-                : `grep -R -nE ${quoteShell(pattern)} ${quoteShell(dir)}`
-            const result = await this.execute(cmd)
+            if (!include) {
+                const result = await this.execute(
+                    `grep -R -nE ${quoteShell(pattern)} ${quoteShell(dir)}`
+                )
+                return [result.stdout, result.stderr]
+                    .filter(Boolean)
+                    .join('\n')
+                    .split('\n')
+                    .filter(Boolean)
+            }
+
+            const found = await this.findFiles(dir, include)
+            if (found.files.length < 1) {
+                return found.errors
+            }
+
+            // The file list can be longer than one command line allows.
+            const { client, id } = await this.machine()
+            const list = `/tmp/.chatluna-grep-${randomUUID()}`
+            await client.machines.fs.write(id, list, found.files.join('\0'))
+            const result = await this.execute(
+                `xargs -0 -r grep -nHE -e ${quoteShell(pattern)} -- < ${quoteShell(list)}`
+            ).finally(() =>
+                this.run(`rm -f ${quoteShell(list)}`, {
+                    cwd: '/',
+                    timeout: 15000
+                }).catch(() => undefined)
+            )
             return [result.stdout, result.stderr]
                 .filter(Boolean)
                 .join('\n')
@@ -341,18 +388,33 @@ export class BoxdComputerSession implements ComputerSessionApi {
     async glob(pattern: string, searchPath?: string) {
         try {
             const dir = searchPath ? this.toPath(searchPath) : this._root
-            const result = await this.execute(
-                `find ${quoteShell(dir)} -type f | grep -E ${quoteShell(pattern)}`
-            )
-            return [result.stdout, result.stderr]
-                .filter(Boolean)
-                .join('\n')
-                .split('\n')
-                .filter(Boolean)
+            const found = await this.findFiles(dir, pattern)
+            return [...found.files, ...found.errors]
         } catch (err) {
             logger.error(err)
             throw new Error(`Failed to glob: ${getErrorMessage(err)}`)
         }
+    }
+
+    /**
+     * Lists the files under dir that match a glob, like the local backend:
+     * the pattern is matched against the path relative to dir, the full path
+     * and the file name.
+     */
+    private async findFiles(dir: string, pattern: string) {
+        const result = await this.execute(
+            `find ${quoteShell(dir)} -type f -print0`
+        )
+        const root = dir.replace(/\/+$/, '')
+        const files = result.stdout.split('\0').filter((file) => {
+            if (!file) return false
+            const rel = file.startsWith(`${root}/`)
+                ? file.slice(root.length + 1)
+                : file
+            const name = file.slice(file.lastIndexOf('/') + 1)
+            return micromatch.some([rel, file, name], pattern, { dot: true })
+        })
+        return { files, errors: result.stderr.split('\n').filter(Boolean) }
     }
 
     async execute(command: string, options: ExecuteOptions = {}) {
@@ -363,7 +425,13 @@ export class BoxdComputerSession implements ComputerSessionApi {
             timeout: options.timeout,
             signal: options.signal
         })
-        this._cwd = cwd
+        // A missing workdir fails the command; keep the last good one then.
+        if (
+            cwd !== this._cwd &&
+            (result.exitCode === 0 || (await this.isDir(cwd)))
+        ) {
+            this._cwd = cwd
+        }
         return result
     }
 
@@ -491,6 +559,14 @@ export class BoxdComputerSession implements ComputerSessionApi {
 
     getScopePath() {
         return this._root
+    }
+
+    private async isDir(target: string) {
+        const { client, id } = await this.machine()
+        return client.machines.fs
+            .stat(id, target)
+            .then((info) => info.isDir)
+            .catch(() => false)
     }
 
     private async machine() {
