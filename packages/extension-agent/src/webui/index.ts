@@ -99,6 +99,20 @@ function createEmptyStatus(ctx: Context): AgentStatus {
                         'terminal_pty'
                     ],
                     sessionCount: 0
+                },
+                boxd: {
+                    type: 'boxd',
+                    state: 'unsupported',
+                    capabilities: [
+                        'file_read',
+                        'file_write',
+                        'file_edit',
+                        'grep',
+                        'glob',
+                        'bash',
+                        'terminal_pty'
+                    ],
+                    sessionCount: 0
                 }
             },
             activeSessions: 0

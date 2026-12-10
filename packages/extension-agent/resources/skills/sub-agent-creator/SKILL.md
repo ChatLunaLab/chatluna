@@ -163,8 +163,8 @@ Use the right names:
   and `browser_summarize`.
 - `permissions.skills`: Skill names.
 - `permissions.mcp`: MCP server names.
-- `permissions.computer`: Backend names such as `local`, `e2b`, and
-  `open-terminal`.
+- `permissions.computer`: Backend names such as `local`, `e2b`,
+  `open-terminal`, and `boxd`.
 
 Important behavior:
 

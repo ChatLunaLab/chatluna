@@ -83,6 +83,7 @@ const keyText = ref('Enter')
 const backendLabel = computed(() => {
     if (props.config.defaultProvider === 'local') return 'Local'
     if (props.config.defaultProvider === 'e2b') return 'E2B'
+    if (props.config.defaultProvider === 'boxd') return 'boxd'
     return 'open-terminal'
 })
 

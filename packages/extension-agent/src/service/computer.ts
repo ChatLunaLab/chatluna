@@ -31,6 +31,7 @@ import { LocalComputerSession } from '../computer/backends/local'
 import { findGitBash, findPowerShell } from '../computer/backends/local/shell'
 import { OpenTerminalComputerSession } from '../computer/backends/open_terminal'
 import { E2BComputerSession } from '../computer/backends/e2b'
+import { BoxdComputerSession } from '../computer/backends/boxd'
 import {
     ComputerSessionApi,
     DesktopAction,
@@ -384,12 +385,13 @@ export class ChatLunaAgentComputerService {
             throw new Error('No supported computer backend is available.')
         }
 
+        const key = buildComputerSessionKey({
+            backend,
+            conversationId: options.conversationId,
+            userId: options.userId
+        })
         const session = await this._sessions.getOrCreate(
-            buildComputerSessionKey({
-                backend,
-                conversationId: options.conversationId,
-                userId: options.userId
-            }),
+            key,
             {
                 backend,
                 conversationId: options.conversationId,
@@ -397,7 +399,7 @@ export class ChatLunaAgentComputerService {
             },
             async () => {
                 const item = this.createTrackedSession(
-                    await this.createSession(backend, options.userId)
+                    await this.createSession(backend, options.userId, key)
                 )
                 await item.connect()
 
@@ -1056,7 +1058,11 @@ export class ChatLunaAgentComputerService {
         )
     }
 
-    private async createSession(backend: ComputerBackendType, userId?: string) {
+    private async createSession(
+        backend: ComputerBackendType,
+        userId?: string,
+        key?: string
+    ) {
         const cwd =
             this.config.computer.local.scopePath &&
             !/^[A-Za-z]:/.test(this.config.computer.local.scopePath)
@@ -1077,6 +1083,17 @@ export class ChatLunaAgentComputerService {
                     )
                 },
                 { userId, cwd }
+            )
+        }
+
+        if (backend === 'boxd') {
+            return new BoxdComputerSession(
+                this.ctx,
+                {
+                    ...this.config.computer.boxd,
+                    apiKey: this.resolveSecret(this.config.computer.boxd.apiKey)
+                },
+                { cwd, key }
             )
         }
 
@@ -1213,7 +1230,7 @@ export class ChatLunaAgentComputerService {
     private refreshStatus() {
         const status = this.buildStatus()
         const sessions = this._sessions.list()
-        const counts = { local: 0, e2b: 0, 'open-terminal': 0 }
+        const counts = { local: 0, e2b: 0, 'open-terminal': 0, boxd: 0 }
 
         for (const item of sessions) {
             counts[item.backend] += 1
@@ -1223,6 +1240,7 @@ export class ChatLunaAgentComputerService {
         status.backends.local.sessionCount = counts.local
         status.backends.e2b.sessionCount = counts.e2b
         status.backends['open-terminal'].sessionCount = counts['open-terminal']
+        status.backends.boxd.sessionCount = counts.boxd
 
         this._status = status
     }
@@ -1256,16 +1274,28 @@ export class ChatLunaAgentComputerService {
                 : undefined
         )
 
+        const boxd = buildBackendStatus(
+            'boxd',
+            this.config.computer.boxd.enabled,
+            BASE_CAPABILITIES,
+            this.config.computer.boxd.enabled &&
+                !this.resolveSecret(this.config.computer.boxd.apiKey)
+                ? 'boxd apiKey is empty.'
+                : undefined
+        )
+
         return {
             enabled:
                 isAvailableBackend(local) ||
                 isAvailableBackend(openTerminal) ||
-                isAvailableBackend(e2b),
+                isAvailableBackend(e2b) ||
+                isAvailableBackend(boxd),
             defaultProvider: this.config.computer.defaultProvider,
             backends: {
                 local,
                 e2b,
-                'open-terminal': openTerminal
+                'open-terminal': openTerminal,
+                boxd
             },
             activeSessions: 0
         }
@@ -1338,6 +1368,7 @@ const E2B_EXTRA: ComputerCapability[] = [
 const COMPUTER_BACKENDS: ComputerBackendType[] = [
     'e2b',
     'open-terminal',
+    'boxd',
     'local'
 ]
 

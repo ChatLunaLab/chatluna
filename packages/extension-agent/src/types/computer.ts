@@ -1,6 +1,6 @@
 /** @module types/computer */
 
-export type ComputerBackendType = 'local' | 'e2b' | 'open-terminal'
+export type ComputerBackendType = 'local' | 'e2b' | 'open-terminal' | 'boxd'
 
 export interface ComputerConfig {
     defaultProvider: ComputerBackendType
@@ -8,6 +8,7 @@ export interface ComputerConfig {
     local: LocalBackendConfig
     e2b: E2BBackendConfig
     openTerminal: OpenTerminalBackendConfig
+    boxd: BoxdBackendConfig
 }
 
 export interface LocalBackendConfig {
@@ -41,6 +42,16 @@ export interface OpenTerminalBackendConfig {
     apiKey: string
     deploymentMode: 'docker' | 'bare-metal' | 'unknown'
     userIsolation: boolean
+}
+
+export interface BoxdBackendConfig {
+    enabled: boolean
+    apiKey: string
+    org: string
+    region: string
+    snapshot: string
+    namePrefix: string
+    keepAlive: boolean
 }
 
 export type ComputerBackendState =

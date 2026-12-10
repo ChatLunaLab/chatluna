@@ -346,6 +346,15 @@ export function createDefaultComputerConfig(): ComputerConfig {
             apiKey: '',
             deploymentMode: 'unknown',
             userIsolation: false
+        },
+        boxd: {
+            enabled: false,
+            apiKey: '',
+            org: '',
+            region: '',
+            snapshot: '',
+            namePrefix: 'chatluna',
+            keepAlive: false
         }
     }
 }

@@ -556,7 +556,12 @@ function isWriteTool(name: string) {
 }
 
 function isComputerBackend(name: string): name is ComputerBackendType {
-    return name === 'local' || name === 'e2b' || name === 'open-terminal'
+    return (
+        name === 'local' ||
+        name === 'e2b' ||
+        name === 'open-terminal' ||
+        name === 'boxd'
+    )
 }
 
 export function createToolRule() {

@@ -152,6 +152,68 @@
             <div class="backend-head">
                 <div class="backend-intro">
                     <div class="backend-title-row">
+                        <div class="backend-title">boxd 虚拟机</div>
+                        <el-tag
+                            size="small"
+                            effect="plain"
+                            :type="tagType(props.status.backends.boxd.state)"
+                        >
+                            {{ stateLabel(props.status.backends.boxd.state) }}
+                        </el-tag>
+                        <el-tag
+                            v-if="props.config.defaultProvider === 'boxd'"
+                            size="small"
+                            effect="plain"
+                        >
+                            默认
+                        </el-tag>
+                        <el-tag size="small" effect="plain">
+                            {{ props.status.backends.boxd.sessionCount }}
+                            个活跃会话
+                        </el-tag>
+                    </div>
+                    <div v-if="!props.hideDesc" class="backend-copy">
+                        云端隔离虚拟机，完整 Ubuntu
+                        环境。可在会话关闭时休眠，下次唤醒继续使用。
+                    </div>
+                    <div
+                        v-if="props.status.backends.boxd.error"
+                        class="backend-error"
+                    >
+                        {{ props.status.backends.boxd.error }}
+                    </div>
+                </div>
+
+                <div class="backend-actions">
+                    <el-button text @click="openGuide('boxd')">
+                        配置指南
+                    </el-button>
+                    <el-button
+                        class="test-link"
+                        plain
+                        :loading="props.testing.boxd"
+                        @click="emit('test', 'boxd')"
+                    >
+                        测试连接
+                    </el-button>
+                    <el-button
+                        :type="props.config.boxd.enabled ? 'danger' : 'success'"
+                        @click="setBoxdEnabled(!props.config.boxd.enabled)"
+                    >
+                        {{ props.config.boxd.enabled ? '禁用' : '启用' }}
+                    </el-button>
+                </div>
+            </div>
+
+            <div class="backend-body">
+                <BackendBoxd :config="props.config.boxd" @update="updateBoxd" />
+            </div>
+        </section>
+
+        <section class="backend-card">
+            <div class="backend-head">
+                <div class="backend-intro">
+                    <div class="backend-title-row">
                         <div class="backend-title">本地环境</div>
                         <el-tag size="small" effect="plain" type="danger">
                             高风险
@@ -288,11 +350,13 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import BackendBoxd from './config-backends/backend-boxd.vue'
 import BackendE2B from './config-backends/backend-e2b.vue'
 import BackendLocal from './config-backends/backend-local.vue'
 import BackendOpenTerminal from './config-backends/backend-open-terminal.vue'
 import StatusPanel from './status-panel.vue'
 import type {
+    BoxdBackendConfig,
     ComputerBackendType,
     ComputerConfig,
     ComputerStatus,
@@ -469,6 +533,56 @@ const guide = computed<GuideContent>(() => {
         }
     }
 
+    if (guideType.value === 'boxd') {
+        return {
+            title: 'boxd 虚拟机',
+            intro: 'boxd 为每个会话创建一台隔离的云端虚拟机（Ubuntu 24.04，带 Node、Python、Docker 和 git）。',
+            warn: '开启“保留虚拟机”后，会话关闭时虚拟机会休眠而不是删除，会一直留在你的组织里，需要时请在 boxd 控制台手动删除。',
+            sections: [
+                {
+                    title: '配置步骤',
+                    steps: [
+                        '在 boxd 控制台创建 API Key，或运行 boxd auth keys create chatluna。',
+                        'API 密钥推荐填 env:BOXD_API_KEY。',
+                        '组织填 API 密钥所属的组织名，个人账号留空。区域留空表示默认区域。',
+                        '保存后点“测试连接”，会创建并删除一台测试虚拟机。'
+                    ]
+                },
+                {
+                    title: '推荐值',
+                    code: [
+                        'API 密钥: env:BOXD_API_KEY',
+                        '组织: 你的组织名（个人账号留空）',
+                        '区域: 留空',
+                        '快照: 留空',
+                        '机器名前缀: chatluna',
+                        '保留虚拟机: false'
+                    ].join('\n')
+                },
+                {
+                    title: '字段说明',
+                    items: [
+                        '快照：从你保存的快照创建虚拟机，适合预装好依赖的环境。',
+                        '保留虚拟机：会话关闭时休眠虚拟机，同一会话再次使用时唤醒，文件和进程都会保留。',
+                        '不保留时，虚拟机在会话关闭时删除，并且最长存在 24 小时。',
+                        '机器名前缀：多个 bot 共用一个组织时，给每个 bot 设不同的前缀。',
+                        '虚拟机始终以隔离模式创建，不会加入组织的内网。'
+                    ]
+                }
+            ],
+            links: [
+                {
+                    label: 'boxd',
+                    href: 'https://boxd.sh/?ref=chatluna'
+                },
+                {
+                    label: 'boxd TypeScript SDK',
+                    href: 'https://docs.boxd.sh/reference/typescript-sdk?ref=chatluna'
+                }
+            ]
+        }
+    }
+
     return {
         title: 'E2B 沙箱',
         intro: 'E2B 提供云端沙箱。普通文件、终端和代码任务直接使用 base 模板即可。',
@@ -569,6 +683,20 @@ function updateOpenTerminal(value: OpenTerminalBackendConfig) {
 function setOpenTerminalEnabled(value: boolean) {
     updateOpenTerminal({
         ...props.config.openTerminal,
+        enabled: value
+    })
+}
+
+function updateBoxd(value: BoxdBackendConfig) {
+    emit('update:config', {
+        ...props.config,
+        boxd: value
+    })
+}
+
+function setBoxdEnabled(value: boolean) {
+    updateBoxd({
+        ...props.config.boxd,
         enabled: value
     })
 }
