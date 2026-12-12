@@ -48,6 +48,10 @@ $inner:
     - $desc: Keenable 设置
       keenableApiKey: Keenable API 密钥。可选：留空则使用免费的免密钥额度（按 IP 限流）。
 
+    - $desc: 'WebRouter 设置'
+      webrouterURL: 管理员运行的 WebRouter Streamable HTTP 服务地址
+      webrouterToken: WebRouter 服务的可选 Bearer 令牌
+
     - $desc: Wikipedia 设置
       wikipediaBaseURL: Wikipedia API 基础 URL。
       maxWikipediaDocContentLength: Wikipedia 文档内容最大长度。
