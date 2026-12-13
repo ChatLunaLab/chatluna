@@ -1,5 +1,6 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import type { FetchLike } from '@modelcontextprotocol/sdk/shared/transport.js'
 import { Context } from 'koishi'
 import { ChatLunaPlugin } from 'koishi-plugin-chatluna/services/chat'
 import { Config } from '..'
@@ -28,12 +29,12 @@ class WebRouterSearchProvider extends SearchProvider {
                     headers: token ? { Authorization: `Bearer ${token}` } : {}
                 },
                 fetch: (url, init) =>
-                    fetch(
-                        url,
-                        init?.method === 'DELETE'
+                    this._plugin.fetch(
+                        url as Parameters<ChatLunaPlugin['fetch']>[0],
+                        (init?.method === 'DELETE'
                             ? { ...init, signal: AbortSignal.timeout(5000) }
-                            : init
-                    )
+                            : init) as Parameters<ChatLunaPlugin['fetch']>[1]
+                    ) as unknown as ReturnType<FetchLike>
             }
         )
 
@@ -47,8 +48,8 @@ class WebRouterSearchProvider extends SearchProvider {
                 throw new Error('WebRouter MCP search failed')
             }
 
-            const { results } = result.structuredContent as {
-                results: WebRouterResult[]
+            const { results = [] } = result.structuredContent as {
+                results?: WebRouterResult[]
             }
             return results.slice(0, limit).map((row) => ({
                 title: row.title ?? row.url,
