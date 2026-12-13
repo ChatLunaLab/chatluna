@@ -33,6 +33,9 @@ export interface Config extends ChatLunaPlugin.Config {
 
     keenableApiKey: string
 
+    webrouterURL: string
+    webrouterToken: string
+
     searxngBaseURL: string
 
     enableBrowser: boolean
@@ -63,6 +66,7 @@ export const Config: Schema<Config> = Schema.intersect([
                 Schema.const('tavily').description('Tavily (API)'),
                 Schema.const('keenable').description('Keenable (API)'),
                 Schema.const('parallel').description('Parallel (MCP)'),
+                Schema.const('webrouter').description('WebRouter (MCP)'),
                 Schema.const('google-web').description('Google (Web)'),
                 Schema.const('wikipedia').description('Wikipedia'),
                 Schema.const('searxng').description('SearxNG')
@@ -116,6 +120,11 @@ export const Config: Schema<Config> = Schema.intersect([
 
     Schema.object({
         keenableApiKey: Schema.string().role('secret')
+    }),
+
+    Schema.object({
+        webrouterURL: Schema.string().default('http://127.0.0.1:8000/mcp'),
+        webrouterToken: Schema.string().role('secret')
     }),
 
     Schema.object({

@@ -12,6 +12,7 @@ import { apply as parallel } from './providers/parallel'
 import { apply as searxng } from './providers/searxng'
 import { apply as serper } from './providers/serper'
 import { apply as tavily } from './providers/tavily'
+import { apply as webrouter } from './providers/webrouter'
 import { apply as wikipedia } from './providers/wikipedia' // import end
 
 export async function providerPlugin(
@@ -32,6 +33,7 @@ export async function providerPlugin(
             searxng,
             serper,
             tavily,
+            webrouter,
             wikipedia
         ] // middleware end
 
