@@ -109,6 +109,15 @@ export class SearchTool extends Tool {
 
         if (content == null) return []
 
+        if (result.snippetOnly && !content.trim()) {
+            return [
+                {
+                    pageContent: result.title.trim() || result.url,
+                    metadata: removeProperty(result, ['snippetOnly'])
+                }
+            ] as Document[]
+        }
+
         const chunks = await this._textSplitter.splitText(content)
 
         return chunks.map((chunk) => {
