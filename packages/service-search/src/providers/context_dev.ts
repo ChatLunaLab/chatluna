@@ -27,6 +27,7 @@ class ContextSearchProvider extends SearchProvider {
             )
         }
 
+        let stage = 'request'
         try {
             const response = await this._plugin.fetch(
                 'https://api.context.dev/v1/search',
@@ -46,10 +47,12 @@ class ContextSearchProvider extends SearchProvider {
                 }
             )
             if (!response.ok) {
+                stage = `HTTP ${response.status}`
                 await response.body?.cancel()
                 throw new Error('Context.dev request failed')
             }
 
+            stage = 'read'
             const reader = response.body.getReader()
             const chunks: Uint8Array[] = []
             let size = 0
@@ -59,6 +62,7 @@ class ContextSearchProvider extends SearchProvider {
                     if (chunk.done) break
                     size += chunk.value.byteLength
                     if (size > 1048576) {
+                        stage = 'size'
                         await reader.cancel()
                         throw new Error('Context.dev response is too large')
                     }
@@ -68,6 +72,9 @@ class ContextSearchProvider extends SearchProvider {
                 reader.releaseLock()
             }
 
+            stage = 'JSON'
+            const payload = JSON.parse(Buffer.concat(chunks).toString())
+            stage = 'schema'
             const data = z
                 .object({
                     results: z.array(
@@ -82,16 +89,17 @@ class ContextSearchProvider extends SearchProvider {
                         })
                     )
                 })
-                .parse(JSON.parse(Buffer.concat(chunks).toString()))
+                .parse(payload)
 
             return data.results.slice(0, limit).map((item) => ({
+                snippetOnly: true,
                 title: item.title,
                 url: item.url,
                 description:
                     item.highlights?.join('\n\n').trim() || item.description
             }))
         } catch {
-            throw new Error('Context.dev search failed')
+            throw new Error(`Context.dev search failed (${stage})`)
         }
     }
 }

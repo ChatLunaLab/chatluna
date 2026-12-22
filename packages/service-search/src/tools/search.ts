@@ -76,7 +76,7 @@ export class SearchTool extends Tool {
         if (this.summaryType === SummaryType.Speed) {
             return results.map((result) => ({
                 pageContent: result.description,
-                metadata: result
+                metadata: removeProperty(result, ['snippetOnly'])
             })) as Document[]
         }
 
@@ -116,9 +116,13 @@ export class SearchTool extends Tool {
                 this.summaryType === SummaryType.Quality
                     ? Object.assign(
                           { description: chunk },
-                          removeProperty(result, ['description'])
+                          removeProperty(result, ['description', 'snippetOnly'])
                       )
-                    : Object.assign({}, result, { description: chunk })
+                    : Object.assign(
+                          {},
+                          removeProperty(result, ['snippetOnly']),
+                          { description: chunk }
+                      )
 
             return {
                 pageContent: chunk,
@@ -133,6 +137,8 @@ export class SearchTool extends Tool {
         llm: ChatLunaChatModel,
         runConfig: ChatLunaToolRunnable
     ) {
+        if (result.snippetOnly) return result.description
+
         if (result.url.length < 1) return result.description
 
         if (result.description && result.description.length >= 500) {

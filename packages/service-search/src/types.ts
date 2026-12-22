@@ -2,6 +2,7 @@ export interface SearchResult {
     title: string
     url: string
     description: string
+    snippetOnly?: boolean
     image?: string
 }
 
