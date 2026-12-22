@@ -43,6 +43,9 @@ $inner:
     - $desc: 'Tavily Settings'
       tavilyApiKey: 'Tavily API key'
 
+    - $desc: 'Context.dev Settings'
+      contextDevApiKey: 'Context.dev API key'
+
     - $desc: 'Keenable Settings'
       keenableApiKey: 'Keenable API key. Optional: leave empty to use the free keyless tier (rate limited per IP)'
 

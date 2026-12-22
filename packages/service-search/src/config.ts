@@ -31,6 +31,8 @@ export interface Config extends ChatLunaPlugin.Config {
 
     tavilyApiKey: string
 
+    contextDevApiKey: string
+
     keenableApiKey: string
 
     searxngBaseURL: string
@@ -61,6 +63,7 @@ export const Config: Schema<Config> = Schema.intersect([
                 ),
                 Schema.const('serper').description('Serper (Google)'),
                 Schema.const('tavily').description('Tavily (API)'),
+                Schema.const('context-dev').description('Context.dev (API)'),
                 Schema.const('keenable').description('Keenable (API)'),
                 Schema.const('parallel').description('Parallel (MCP)'),
                 Schema.const('google-web').description('Google (Web)'),
@@ -112,6 +115,10 @@ export const Config: Schema<Config> = Schema.intersect([
 
     Schema.object({
         tavilyApiKey: Schema.string().role('secret')
+    }),
+
+    Schema.object({
+        contextDevApiKey: Schema.string().role('secret')
     }),
 
     Schema.object({

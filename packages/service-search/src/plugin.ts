@@ -5,6 +5,7 @@ import { SearchManager } from './provide'
 // import start
 import { apply as bing_api } from './providers/bing_api'
 import { apply as bing_web } from './providers/bing_web'
+import { apply as context_dev } from './providers/context_dev'
 import { apply as duckduckgo_lite } from './providers/duckduckgo_lite'
 import { apply as google_web } from './providers/google_web'
 import { apply as keenable } from './providers/keenable'
@@ -25,6 +26,7 @@ export async function providerPlugin(
         [
             bing_api,
             bing_web,
+            context_dev,
             duckduckgo_lite,
             google_web,
             keenable,
