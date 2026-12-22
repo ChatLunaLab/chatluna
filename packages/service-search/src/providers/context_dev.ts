@@ -13,7 +13,9 @@ class ContextSearchProvider extends SearchProvider {
         limit = this.config.topK
     ): Promise<SearchResult[]> {
         const key = this.config.contextDevApiKey?.trim()
-        if (!key) throw new Error('Context.dev API key is not configured')
+        if (!key || key.includes('${')) {
+            throw new Error('Context.dev API key is missing or unresolved')
+        }
         if (!query.trim() || query.length > 500) {
             throw new Error(
                 'Context.dev search query must contain 1-500 characters'
