@@ -43,20 +43,27 @@ class ContextSearchProvider extends SearchProvider {
                     })
                 }
             )
-            if (!response.ok) throw new Error('Context.dev request failed')
+            if (!response.ok) {
+                await response.body?.cancel()
+                throw new Error('Context.dev request failed')
+            }
 
             const reader = response.body.getReader()
             const chunks: Uint8Array[] = []
             let size = 0
-            while (true) {
-                const chunk = await reader.read()
-                if (chunk.done) break
-                size += chunk.value.byteLength
-                if (size > 1048576) {
-                    await reader.cancel()
-                    throw new Error('Context.dev response is too large')
+            try {
+                while (true) {
+                    const chunk = await reader.read()
+                    if (chunk.done) break
+                    size += chunk.value.byteLength
+                    if (size > 1048576) {
+                        await reader.cancel()
+                        throw new Error('Context.dev response is too large')
+                    }
+                    chunks.push(chunk.value)
                 }
-                chunks.push(chunk.value)
+            } finally {
+                reader.releaseLock()
             }
 
             const data = z
